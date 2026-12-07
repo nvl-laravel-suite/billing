@@ -376,3 +376,47 @@ it('accepts the largest provider item quantity native storage holds', function (
         expect(BillingSubscriptionItem::query()->sole()->quantity)->toBe(2147483647);
     });
 });
+
+it('clears pending checkouts and consumes an unresolved trial when Stripe deletes the customer', function (): void {
+    billingNativeRun(function (): void {
+        $account = BillingAccount::query()->forceCreate([
+            'email' => 'trial-deleted@example.test',
+            'stripe_id' => 'cus_trial_deleted',
+            'pending_checkout_attempt_id' => '33333333-3333-4333-8333-333333333333',
+            'pending_checkout_price' => 'price_pro_month',
+            'pending_checkout_session_id' => 'cs_trial_deleted',
+            'pending_checkout_url' => 'https://checkout.stripe.test/trial-deleted',
+            'pending_checkout_expires_at' => now()->addHour(),
+            'pending_checkout_trial_days' => 14,
+        ]);
+
+        billingSignedSubscription('evt_delete_trial_customer', 'customer.deleted', ['id' => 'cus_trial_deleted']);
+
+        $fresh = $account->fresh();
+        expect($fresh->provider_deleted_at)->not->toBeNull()
+            ->and($fresh->trial_consumed_at)->not->toBeNull()
+            ->and($fresh->pending_checkout_attempt_id)->toBeNull()
+            ->and($fresh->pending_checkout_session_id)->toBeNull()
+            ->and($fresh->pending_checkout_trial_days)->toBeNull();
+    });
+});
+
+it('ignores late customer updates for a provider-deleted customer', function (): void {
+    billingNativeRun(function (): void {
+        $account = BillingAccount::query()->forceCreate([
+            'name' => 'Current Name',
+            'email' => 'current@example.test',
+            'stripe_id' => 'cus_deleted_update',
+            'provider_deleted_at' => now(),
+        ]);
+
+        billingSignedSubscription('evt_late_update_after_delete', 'customer.updated', [
+            'id' => 'cus_deleted_update',
+            'name' => 'Stale Name',
+            'email' => 'stale@example.test',
+        ]);
+
+        expect($account->fresh()->name)->toBe('Current Name')
+            ->and($account->fresh()->email)->toBe('current@example.test');
+    });
+});

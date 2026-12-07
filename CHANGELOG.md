@@ -5,6 +5,12 @@ All notable changes to `nvl/billing` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Starting a new Checkout for an account with a live Stripe customer now reconciles its Stripe subscriptions before checking conflicts or trial eligibility, and out-of-order subscription or `customer.deleted` webhooks clear trial-bearing pending Checkouts and record trial consumption. A delayed webhook can no longer leave `trial_consumed_at` null and grant a second free trial (or a duplicate subscription) once the prior Checkout window expires.
+- Accounts whose Stripe customer was deleted (`customer.deleted`) can now subscribe again: `StripeBillingGateway::checkout()` creates an idempotent replacement customer, clears `provider_deleted_at` and `provider_customer_updated_at`, and preserves `trial_consumed_at` and subscription history. The ownership `stripe_id` trigger now permits replacing a deleted customer while keeping active customer identities immutable (migration `2026_12_07_090000_nvl_billing_allow_deleted_customer_replacement.php` upgrades already-adopted databases); `BillingContacts`, `BillingPortal`, and `BillingCustomerSyncer` also avoid acting on deleted Stripe customers.
+- `BillingCheckout::start()` now applies a changed `billingEmail` to existing accounts when reserving a new Checkout attempt (persisting locally when no live Stripe customer exists, or synchronizing Stripe via `BillingGateway::updateCustomer()` outside the transaction with the contact fence when a live customer exists, omitting empty names), instead of ignoring it after `firstOrCreate()`. Active pending Checkouts and blocking subscriptions still refuse without mutating the contact.
+
 ## [7.2.0] - 2026-11-17
 
 ### Fixed

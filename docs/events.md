@@ -73,10 +73,13 @@ Publisher callers (the publisher above supplies the exact model connection):
 | Caller | Boundary |
 | --- | --- |
 | [Services/BillingCheckout.php](../src/Services/BillingCheckout.php) | `BillingEvents::accountChanged` |
+| [Services/BillingCheckout.php](../src/Services/BillingCheckout.php) | `BillingEvents::accountChanged` |
+| [Services/BillingCheckout.php](../src/Services/BillingCheckout.php) | `BillingEvents::accountChanged` |
 | [Services/BillingContacts.php](../src/Services/BillingContacts.php) | `BillingEvents::accountChanged` |
 | [Services/BillingContacts.php](../src/Services/BillingContacts.php) | `BillingEvents::accountChanged` |
 | [Services/BillingAccountStateUpdater.php](../src/Services/BillingAccountStateUpdater.php) | `BillingEvents::accountChanged` |
 | [Services/BillingAccountStateUpdater.php](../src/Services/BillingAccountStateUpdater.php) | `BillingEvents::accountChanged` |
+| [Services/BillingCustomerSyncer.php](../src/Services/BillingCustomerSyncer.php) | `BillingEvents::accountChanged` |
 | [Services/BillingCustomerSyncer.php](../src/Services/BillingCustomerSyncer.php) | `BillingEvents::accountChanged` |
 | [Services/BillingCustomerSyncer.php](../src/Services/BillingCustomerSyncer.php) | `BillingEvents::accountChanged` |
 

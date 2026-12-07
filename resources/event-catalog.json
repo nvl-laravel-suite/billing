@@ -70,6 +70,18 @@
                     "connection": "Account writer getConnection()"
                 },
                 {
+                    "path": "packages/nvl/billing/src/Services/BillingCheckout.php",
+                    "publisher_method": "BillingEvents::accountChanged",
+                    "arguments": "$account, 'trial_consumed'",
+                    "connection": "Account writer getConnection()"
+                },
+                {
+                    "path": "packages/nvl/billing/src/Services/BillingCheckout.php",
+                    "publisher_method": "BillingEvents::accountChanged",
+                    "arguments": "$account, 'contact_updated'",
+                    "connection": "Account writer getConnection()"
+                },
+                {
                     "path": "packages/nvl/billing/src/Services/BillingContacts.php",
                     "publisher_method": "BillingEvents::accountChanged",
                     "arguments": "$created, 'created'",
@@ -97,6 +109,12 @@
                     "path": "packages/nvl/billing/src/Services/BillingCustomerSyncer.php",
                     "publisher_method": "BillingEvents::accountChanged",
                     "arguments": "$account, 'customer_updated'",
+                    "connection": "Account writer getConnection()"
+                },
+                {
+                    "path": "packages/nvl/billing/src/Services/BillingCustomerSyncer.php",
+                    "publisher_method": "BillingEvents::accountChanged",
+                    "arguments": "$account, 'trial_consumed'",
                     "connection": "Account writer getConnection()"
                 },
                 {

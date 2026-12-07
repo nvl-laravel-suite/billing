@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Schema\Blueprint;
 use Nvl\Ownership\Contracts\OwnershipAdoptionAdapter;
 use Nvl\Ownership\Services\OwnershipAdoptionStore;
-use Nvl\Ownership\Services\OwnershipDatabaseConstraints;
 use Nvl\Ownership\Services\OwnershipResourceBackfill;
 use Nvl\Ownership\Services\OwnershipSchema;
 use Nvl\Ownership\ValueObjects\OwnershipAdoptionPlan;
@@ -32,7 +31,6 @@ final readonly class BillingAdoptionAdapter implements OwnershipAdoptionAdapter
         private OwnershipResourceRegistry $resources,
         private OwnershipAdoptionStore $mappings,
         private OwnershipSchema $schema,
-        private OwnershipDatabaseConstraints $constraints,
         private OwnershipConstraintInspector $indexes,
     ) {}
 
@@ -147,7 +145,7 @@ final readonly class BillingAdoptionAdapter implements OwnershipAdoptionAdapter
             $this->schema->constrain($key);
         }
         $account = new ($this->resources->get('billing.accounts')->model);
-        $this->constraints->freezeAssigned($account->getConnection(), $account->getTable(), ['stripe_id']);
+        (new BillingCustomerIdentityConstraint($this->indexes))->install($account->getConnection(), $account->getTable());
         $this->prepareOwnerIndex();
     }
 }

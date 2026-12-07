@@ -34,9 +34,8 @@ final class StripeBillingGateway implements BillingGateway
         string $attemptId,
     ): array {
         if ($account->provider_deleted_at !== null) {
-            throw BillingException::because(BillingResponseCode::SubscriptionConflict, 'The historical billing customer was deleted by its provider.');
-        }
-        if ($account->stripe_id === null) {
+            $this->replaceDeletedCustomer($account, $attemptId);
+        } elseif ($account->stripe_id === null) {
             $account->createAsStripeCustomer([], ['idempotency_key' => "{$attemptId}-customer"]);
         }
 
@@ -88,7 +87,7 @@ final class StripeBillingGateway implements BillingGateway
     /** Create one hosted portal session for the tenant's Stripe customer. */
     public function portal(BillingAccount $account, string $returnUrl): string
     {
-        if ($account->stripe_id === null) {
+        if ($account->stripe_id === null || $account->provider_deleted_at !== null) {
             throw new InvalidArgumentException('A Stripe customer is required for the billing portal.');
         }
 
@@ -107,13 +106,132 @@ final class StripeBillingGateway implements BillingGateway
     /** Synchronize an authorized billing contact to an existing Stripe customer. */
     public function updateCustomer(BillingAccount $account, string $name, string $email): void
     {
-        if ($account->stripe_id === null) {
+        if ($account->stripe_id === null || $account->provider_deleted_at !== null) {
             throw new InvalidArgumentException('A Stripe customer is required to update its billing contact.');
         }
 
-        Cashier::stripe()->customers->update($account->stripe_id, [
-            'name' => $name,
-            'email' => $email,
-        ]);
+        $attributes = $name !== ''
+            ? ['name' => $name, 'email' => $email]
+            : ['email' => $email];
+
+        Cashier::stripe()->customers->update($account->stripe_id, $attributes);
+    }
+
+    /** Create an idempotent replacement customer for an account whose earlier Stripe customer was deleted. */
+    private function replaceDeletedCustomer(BillingAccount $account, string $attemptId): void
+    {
+        $options = [];
+        $name = $account->stripeName();
+        if (is_string($name) && $name !== '') {
+            $options['name'] = $name;
+        }
+        $email = $account->stripeEmail();
+        if ($email !== null && $email !== '') {
+            $options['email'] = $email;
+        }
+        $phone = $account->stripePhone();
+        if ($phone !== null && $phone !== '') {
+            $options['phone'] = $phone;
+        }
+        $address = $this->stripeAddress($account->stripeAddress());
+        if ($address !== []) {
+            $options['address'] = $address;
+        }
+        $locales = $this->stripeLocales($account->stripePreferredLocales());
+        if ($locales !== []) {
+            $options['preferred_locales'] = $locales;
+        }
+        $metadata = $this->stripeMetadata($account->stripeMetadata());
+        if ($metadata !== []) {
+            $options['metadata'] = $metadata;
+        }
+
+        $customer = Cashier::stripe()->customers->create($options, ['idempotency_key' => "{$attemptId}-customer"]);
+        if ($customer->id === '' || $customer->id === $account->stripe_id) {
+            throw BillingException::because(BillingResponseCode::ProviderPayloadInvalid, 'Stripe did not return a replacement billing customer.');
+        }
+
+        $account->getConnection()->transaction(function () use ($account, $customer): void {
+            $locked = BillingModelRegistry::accountQuery()->whereKey($account->id)->lockForUpdate()->firstOrFail();
+            if ($locked->provider_deleted_at === null) {
+                if ($locked->stripe_id !== $customer->id) {
+                    throw BillingException::because(BillingResponseCode::ProviderIdentityMismatch, 'The billing customer was replaced concurrently.');
+                }
+                $account->setRawAttributes($locked->getAttributes(), true);
+
+                return;
+            }
+            $locked->forceFill([
+                'stripe_id' => $customer->id,
+                'provider_deleted_at' => null,
+                'provider_customer_updated_at' => null,
+                'pm_type' => null,
+                'pm_last_four' => null,
+            ])->save();
+            $account->setRawAttributes($locked->getAttributes(), true);
+        });
+    }
+
+    /**
+     * Normalize optional Cashier customer address fields for Stripe creation.
+     *
+     * @param  array<mixed>  $address
+     * @return array{city?: string, country?: string, line1?: string, line2?: string, postal_code?: string, state?: string}
+     */
+    private function stripeAddress(array $address): array
+    {
+        $normalized = [];
+        foreach (['city', 'country', 'line1', 'line2', 'postal_code', 'state'] as $field) {
+            $value = $address[$field] ?? null;
+            if (is_string($value) && $value !== '') {
+                $normalized[$field] = $value;
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Normalize optional Cashier preferred locales for Stripe creation.
+     *
+     * @param  array<mixed>|null  $locales
+     * @return list<string>
+     */
+    private function stripeLocales(?array $locales): array
+    {
+        if ($locales === null) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($locales as $locale) {
+            if (is_string($locale) && $locale !== '') {
+                $normalized[] = $locale;
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Normalize optional Cashier customer metadata for Stripe creation.
+     *
+     * @param  array<mixed>|null  $metadata
+     * @return array<string, string>
+     */
+    private function stripeMetadata(?array $metadata): array
+    {
+        if ($metadata === null) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($metadata as $key => $value) {
+            if (is_string($key) && is_string($value)) {
+                $normalized[$key] = $value;
+            }
+        }
+
+        return $normalized;
     }
 }

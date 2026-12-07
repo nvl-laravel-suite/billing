@@ -171,3 +171,29 @@ it('repeats provider synchronization when another contact update commits during 
             ->and($account->fresh()->email)->toBe('first@example.test');
     });
 });
+
+it('updates a provider-deleted billing account contact locally without calling Stripe', function (): void {
+    billingNativeRun(function (): void {
+        $owner = billingNativeOwner(7);
+        $actor = Actor::query()->findOrFail(1);
+        $account = BillingAccount::query()->forceCreate([
+            'name' => 'Old Name',
+            'email' => 'old@example.test',
+            'stripe_id' => 'cus_deleted_contact',
+            'provider_deleted_at' => now(),
+        ]);
+        app()->instance(BillingManagementAccess::class, new class implements BillingManagementAccess
+        {
+            public function assertCanManage(Authenticatable $actor, TenantId $tenant): void {}
+        });
+        $gateway = FakeBillingGateway::fake(app());
+
+        $updated = app(BillingContacts::class)->update($owner, $actor, 'New Name', 'new@example.test');
+
+        expect($updated->id)->toBe($account->id)
+            ->and($account->fresh()->name)->toBe('New Name')
+            ->and($account->fresh()->email)->toBe('new@example.test')
+            ->and($account->fresh()->provider_deleted_at)->not->toBeNull()
+            ->and($gateway->calls('updateCustomer'))->toBe([]);
+    });
+});

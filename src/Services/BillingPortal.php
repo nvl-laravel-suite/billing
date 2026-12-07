@@ -38,7 +38,7 @@ final readonly class BillingPortal
         $this->returnUrls->validate($returnUrl);
         $account = BillingModelRegistry::accountQuery()->where('owner_scope_key', $owner->scopeKey())->first();
 
-        if ($account === null || $account->stripe_id === null) {
+        if ($account === null || $account->stripe_id === null || $account->provider_deleted_at !== null) {
             throw BillingException::because(BillingResponseCode::SubscriptionConflict, 'The tenant has no Stripe billing customer.');
         }
 

@@ -42,10 +42,12 @@ final class BillingAccountStateUpdater
                     }
                 }
             }
-            if ($mayClearPending
+            $trialConsumed = $account->isDirty('trial_consumed_at');
+            $clearForConfirmedCheckout = $mayClearPending
                 && in_array($subscription['status'] ?? null, ['active', 'trialing'], true)
-                && in_array($account->pending_checkout_price, $prices, true)
-                && $account->pending_checkout_attempt_id !== null) {
+                && in_array($account->pending_checkout_price, $prices, true);
+            $clearForConsumedTrial = $trialConsumed && ($account->pending_checkout_trial_days ?? 0) > 0;
+            if (($clearForConfirmedCheckout || $clearForConsumedTrial) && $account->pending_checkout_attempt_id !== null) {
                 $account->pending_checkout_attempt_id = null;
                 $account->pending_checkout_price = null;
                 $account->pending_checkout_request_hash = null;
@@ -55,7 +57,6 @@ final class BillingAccountStateUpdater
                 $account->pending_checkout_trial_days = null;
             }
 
-            $trialConsumed = $account->isDirty('trial_consumed_at');
             $checkoutCleared = $account->isDirty('pending_checkout_attempt_id') && $account->pending_checkout_attempt_id === null;
             if ($account->isDirty()) {
                 $account->save();

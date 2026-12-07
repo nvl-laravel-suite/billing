@@ -6,6 +6,7 @@ namespace Nvl\Billing\Services;
 
 use Carbon\CarbonImmutable;
 use DomainException;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -66,15 +67,39 @@ final readonly class BillingCheckout
         $this->management->assertCanManage($actor, $owner);
         $this->returnUrls->validate($successUrl, $cancelUrl);
 
+        $billingEmail = trim($billingEmail);
         if (strlen($billingEmail) > 255 || filter_var($billingEmail, FILTER_VALIDATE_EMAIL) === false) {
             throw new InvalidArgumentException('A valid billing email is required.');
         }
 
         $price = $this->catalog->priceFor($plan, $interval);
         $account = $this->accountFor($owner, $billingEmail);
-        $attempt = DB::connection($account->getConnectionName())->transaction(
-            fn (): array => $this->reserveAttempt($account, $price, ['email' => $billingEmail, 'plan' => $plan, 'interval' => $interval, 'successUrl' => $successUrl, 'cancelUrl' => $cancelUrl]),
-        );
+        $request = ['email' => $billingEmail, 'plan' => $plan, 'interval' => $interval, 'successUrl' => $successUrl, 'cancelUrl' => $cancelUrl];
+        $reconciledCustomer = null;
+        $synchronizedContact = null;
+
+        while (true) {
+            $step = DB::connection($account->getConnectionName())->transaction(
+                fn (): array => $this->reserveAttempt($account, $price, $request, $reconciledCustomer, $synchronizedContact),
+            );
+
+            if ($step['action'] === 'reconcile') {
+                $reconciledCustomer = $step['customerId'];
+                $this->reconciler()->reconcile($owner);
+
+                continue;
+            }
+
+            if ($step['action'] === 'sync_email') {
+                $synchronizedContact = $step['contact'];
+                $this->gateway->updateCustomer($step['account'], $step['account']->name ?? '', $billingEmail);
+
+                continue;
+            }
+
+            $attempt = $step;
+            break;
+        }
 
         if ($attempt['session'] !== null) {
             return $attempt['session'];
@@ -125,10 +150,16 @@ final readonly class BillingCheckout
 
     /** Reserve or recover an attempt while the owner account row is locked.
      * @param  array{email:string,plan:string,interval:string,successUrl:string,cancelUrl:string}  $request
-     * @return array{account: BillingAccount, id: string, price: string, trialDays: int, expiresAt: CarbonImmutable, session: CheckoutSession|null}
+     * @param  array{stripe_id:mixed,provider_deleted_at:int|null,name:mixed,email:mixed}|null  $synchronizedContact
+     * @return array{action:'reconcile',customerId:string}|array{action:'sync_email',account:BillingAccount,contact:array{stripe_id:mixed,provider_deleted_at:int|null,name:mixed,email:mixed}}|array{action:'ready',account:BillingAccount,id:string,price:string,trialDays:int,expiresAt:CarbonImmutable,session:CheckoutSession|null}
      */
-    private function reserveAttempt(BillingAccount $account, string $price, array $request): array
-    {
+    private function reserveAttempt(
+        BillingAccount $account,
+        string $price,
+        array $request,
+        ?string $reconciledCustomer,
+        ?array $synchronizedContact,
+    ): array {
         $account = BillingModelRegistry::accountQuery()->whereKey($account->id)->lockForUpdate()->firstOrFail();
         $type = config('nvl-billing.subscription_type', 'default');
         if (! is_string($type) || $type === '') {
@@ -148,7 +179,9 @@ final readonly class BillingCheckout
         }
 
         $expiry = $account->pending_checkout_expires_at;
-        if ($account->pending_checkout_attempt_id !== null && $expiry?->isFuture() === true) {
+        $hasConsumedTrial = $this->hasConsumedTrial($account);
+        $pendingTrialInvalidated = $hasConsumedTrial && ($account->pending_checkout_trial_days ?? 0) > 0;
+        if ($account->pending_checkout_attempt_id !== null && $expiry?->isFuture() === true && ! $pendingTrialInvalidated) {
             if ($account->pending_checkout_price !== $price) {
                 throw BillingException::because(BillingResponseCode::CheckoutConflict, 'A Checkout for another plan is already pending.');
             }
@@ -161,12 +194,34 @@ final readonly class BillingCheckout
                 ? ['id' => $account->pending_checkout_session_id, 'url' => $account->pending_checkout_url, 'expiresAt' => $expiry]
                 : null;
 
-            return ['account' => $account, 'id' => $account->pending_checkout_attempt_id, 'price' => $price, 'trialDays' => $account->pending_checkout_trial_days ?? 0, 'expiresAt' => $expiry, 'session' => $session];
+            return ['action' => 'ready', 'account' => $account, 'id' => $account->pending_checkout_attempt_id, 'price' => $price, 'trialDays' => $account->pending_checkout_trial_days ?? 0, 'expiresAt' => $expiry, 'session' => $session];
+        }
+
+        $configuredTrialDays = $this->configuredTrialDays();
+
+        if ($account->stripe_id !== null && $account->provider_deleted_at === null && $reconciledCustomer !== $account->stripe_id) {
+            return ['action' => 'reconcile', 'customerId' => $account->stripe_id];
+        }
+
+        $emailChanged = $account->email !== $request['email'];
+        if ($emailChanged && $account->stripe_id !== null && $account->provider_deleted_at === null) {
+            $contact = $this->contact($account);
+            if ($contact !== $synchronizedContact) {
+                return ['action' => 'sync_email', 'account' => $account, 'contact' => $contact];
+            }
+        }
+
+        $trialConsumedNow = $hasConsumedTrial && $account->trial_consumed_at === null;
+        if ($trialConsumedNow) {
+            $account->trial_consumed_at = now();
+        }
+        if ($emailChanged) {
+            $account->email = $request['email'];
         }
 
         $expiresAt = CarbonImmutable::now()->addHours(2)->startOfSecond();
         $attemptId = (string) Str::uuid();
-        $trialDays = $this->trialDays($account);
+        $trialDays = $hasConsumedTrial ? 0 : $configuredTrialDays;
         $account->forceFill([
             'pending_checkout_attempt_id' => $attemptId,
             'pending_checkout_price' => $price,
@@ -177,7 +232,15 @@ final readonly class BillingCheckout
             'pending_checkout_url' => null,
         ])->save();
 
-        return ['account' => $account, 'id' => $attemptId, 'price' => $price, 'trialDays' => $account->pending_checkout_trial_days ?? 0, 'expiresAt' => $expiresAt, 'session' => null];
+        $events = $this->events ?? BillingEvents::current();
+        if ($trialConsumedNow) {
+            $events->accountChanged($account, 'trial_consumed');
+        }
+        if ($emailChanged) {
+            $events->accountChanged($account, 'contact_updated');
+        }
+
+        return ['action' => 'ready', 'account' => $account, 'id' => $attemptId, 'price' => $price, 'trialDays' => $trialDays, 'expiresAt' => $expiresAt, 'session' => null];
     }
 
     /**
@@ -203,14 +266,51 @@ final readonly class BillingCheckout
         ]));
     }
 
-    /** Grant the configured free trial only to a tenant that has not used one. */
-    private function trialDays(BillingAccount $account): int
+    /** Validate the configured trial duration before making provider calls. */
+    private function configuredTrialDays(): int
     {
         $days = config('nvl-billing.trial.days', 0);
         if (! is_int($days) || ($days !== 0 && $days < 2)) {
             throw BillingException::because(BillingResponseCode::InvalidConfiguration, 'billing.trial.days must be zero or at least two.');
         }
 
-        return $account->trial_consumed_at === null ? $days : 0;
+        return $days;
+    }
+
+    /** Return whether this owner has already consumed their one-use trial. */
+    private function hasConsumedTrial(BillingAccount $account): bool
+    {
+        if ($account->trial_consumed_at !== null) {
+            return true;
+        }
+
+        return BillingModelRegistry::subscriptionQuery()
+            ->where('billing_account_id', $account->id)
+            ->where(static function ($query): void {
+                $query->whereNotNull('trial_ends_at')
+                    ->orWhere('stripe_status', 'trialing');
+            })
+            ->exists();
+    }
+
+    /**
+     * Capture the provider identity and contact a remote email update was based on.
+     *
+     * @return array{stripe_id:mixed,provider_deleted_at:int|null,name:mixed,email:mixed}
+     */
+    private function contact(BillingAccount $account): array
+    {
+        return [
+            'stripe_id' => $account->stripe_id,
+            'provider_deleted_at' => $account->provider_deleted_at?->getTimestamp(),
+            'name' => $account->name,
+            'email' => $account->email,
+        ];
+    }
+
+    /** Resolve the authoritative reconciler without changing the public checkout constructor. */
+    private function reconciler(): BillingReconciler
+    {
+        return Container::getInstance()->make(BillingReconciler::class);
     }
 }

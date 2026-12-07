@@ -23,7 +23,7 @@ final readonly class BillingIntegrityGuard
     {
         $this->readiness->assertActive('billing.accounts');
         $model = BillingModelRegistry::newAccount();
-        $this->constraints->assertPresent($model->getConnection(), $model->getTable(), 'update', 'assigned:'.hash('sha256', json_encode(['stripe_id'], JSON_THROW_ON_ERROR)));
+        (new BillingCustomerIdentityConstraint($this->constraints))->assertPresent($model->getConnection(), $model->getTable());
         $this->constraints->assertUniqueIndexes($model->getConnection(), $model->getTable(), [['owner_scope_key'], ['stripe_id']]);
     }
 }
