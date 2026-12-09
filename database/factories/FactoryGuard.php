@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Nvl\Billing\Database\Factories;
 
-use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
-use Nvl\Support\Ownership\Contracts\OwnershipBoundary;
-use Nvl\Support\Ownership\Services\OwnershipResourceRegistry;
 
-/** Checks actual persisted billing parents without a tenant lifecycle dependency. @internal */
+/** Checks actual persisted billing parents. @internal */
 final readonly class FactoryGuard
 {
     /** Validate a stable native scalar key. */
@@ -23,14 +20,11 @@ final readonly class FactoryGuard
         return $key;
     }
 
-    /** Require an unchanged actual parent in the admitted source and owner. */
+    /** Require an existing parent on the same connection. */
     public static function parent(Model $parent, Model $child): void
     {
-        if ($parent->getConnection() !== $child->getConnection()) {
-            throw new InvalidArgumentException('Billing factories require their actual parent source.');
+        if (! $parent->exists || $parent->getConnection() !== $child->getConnection()) {
+            throw new InvalidArgumentException('Billing factories require their actual persisted parent source.');
         }
-        $container = Container::getInstance();
-        $resource = $container->make(OwnershipResourceRegistry::class)->forModel($parent);
-        $container->make(OwnershipBoundary::class)->assertRecord($parent, $resource->key);
     }
 }

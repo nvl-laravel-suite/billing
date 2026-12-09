@@ -18,9 +18,6 @@ use Nvl\Billing\Services\BillingModelRegistry;
  */
 final class BillingSubscriptionFactory extends Factory
 {
-    /** @use PersistsBillingOwnership<BillingSubscription> */
-    use PersistsBillingOwnership;
-
     protected $model = BillingSubscription::class;
 
     /** @return class-string<BillingSubscription> */

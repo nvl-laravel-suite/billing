@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Nvl\Billing\Definitions\Tables\BillingTables;
-use Nvl\Billing\Ownership\BillingResourceRegistrar;
 use Nvl\Billing\Providers\BillingServiceProvider;
 use Nvl\Billing\Services\BillingDoctor;
 use Nvl\Billing\Services\BillingWebhooks;
-use Nvl\Support\Ownership\Exceptions\OwnershipViolation;
-use Nvl\Support\Ownership\Services\OwnershipResourceRegistry;
 use Nvl\Support\Providers\SupportServiceProvider;
 use Orchestra\Testbench\TestCase;
 
@@ -28,7 +25,7 @@ afterEach(function (): void {
     DB::purge('billing_migration');
 });
 
-it('installs nullable legacy identity and provider lifecycle storage without ownership adoption', function (): void {
+it('installs nullable tenant identity and provider lifecycle storage', function (): void {
     foreach (glob(__DIR__.'/../../database/migrations/billing/*.php') ?: [] as $path) {
         (require $path)->up();
     }
@@ -36,17 +33,7 @@ it('installs nullable legacy identity and provider lifecycle storage without own
     DB::table($table)->insert(['id' => 'aee95d15-a557-470f-9b84-66e7f581bede', 'email' => 'billing@example.test', 'provider_deleted_at' => now()]);
 
     expect(DB::table($table)->sole()->tenant_id)->toBeNull()
-        ->and(DB::getSchemaBuilder()->hasColumn($table, 'provider_deleted_at'))->toBeTrue()
-        ->and(DB::getSchemaBuilder()->hasColumn($table, 'owner_scope_key'))->toBeFalse();
-});
-
-it('reports a missing enabled ownership runtime through doctor', function (): void {
-    config(['nvl-billing.enabled' => true, 'nvl-ownership.enabled' => false]);
-
-    $report = app(BillingDoctor::class)->inspect();
-
-    expect($report['healthy'])->toBeFalse()
-        ->and($report['checks']['ownership_runtime'])->toBeFalse();
+        ->and(DB::getSchemaBuilder()->hasColumn($table, 'provider_deleted_at'))->toBeTrue();
 });
 
 it('boots enabled billing without a signing secret so doctor can report the configuration failure', function (): void {
@@ -85,7 +72,7 @@ it('reports missing customer event ordering storage through doctor', function ()
     foreach (array_diff($paths, $ordering) as $path) {
         (require $path)->up();
     }
-    config(['nvl-billing.enabled' => true, 'nvl-ownership.enabled' => false]);
+    config(['nvl-billing.enabled' => true]);
 
     expect(app(BillingDoctor::class)->inspect()['checks']['customer_event_order_schema'])->toBeFalse();
 
@@ -93,24 +80,3 @@ it('reports missing customer event ordering storage through doctor', function ()
 
     expect(app(BillingDoctor::class)->inspect()['checks']['customer_event_order_schema'])->toBeTrue();
 });
-
-it('refuses signed provider callbacks without native ownership before any effect', function (bool $ownershipEnabled, bool $scoped): void {
-    foreach (glob(__DIR__.'/../../database/migrations/billing/*.php') ?: [] as $path) {
-        (require $path)->up();
-    }
-    config(['nvl-billing.enabled' => true, 'nvl-ownership.enabled' => $ownershipEnabled, 'nvl-billing.ownership.scoped' => $scoped, 'cashier.webhook.secret' => 'whsec_unscoped']);
-    (new BillingResourceRegistrar)->register(app(OwnershipResourceRegistry::class), $ownershipEnabled && $scoped);
-    $table = BillingTables::get(BillingTables::Accounts);
-    DB::table($table)->insert(['id' => '3f3c0f5e-74b5-4c47-9d0c-0f1b0dd8a6e1', 'email' => 'before@example.test', 'name' => 'Before', 'stripe_id' => 'cus_unscoped']);
-    $payload = json_encode(['id' => 'evt_unscoped', 'type' => 'customer.updated', 'created' => time(), 'data' => ['object' => ['id' => 'cus_unscoped', 'name' => 'After', 'email' => 'after@example.test']]], JSON_THROW_ON_ERROR);
-    $timestamp = time();
-    $signature = hash_hmac('sha256', "{$timestamp}.{$payload}", 'whsec_unscoped');
-
-    expect(fn () => app(BillingWebhooks::class)->process($payload, "t={$timestamp},v1={$signature}"))
-        ->toThrow(OwnershipViolation::class, 'Billing provider callbacks require native ownership.');
-    expect(DB::table($table)->sole()->email)->toBe('before@example.test')
-        ->and(DB::table(BillingTables::get(BillingTables::WebhookEvents))->count())->toBe(0);
-})->with([
-    'ownership disabled' => [false, true],
-    'billing scoping disabled' => [true, false],
-]);

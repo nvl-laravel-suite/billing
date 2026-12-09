@@ -7,8 +7,6 @@ namespace Nvl\Billing\Models;
 use Illuminate\Database\Eloquent\Model;
 use Nvl\Billing\Definitions\Tables\BillingTables;
 use Nvl\Billing\Models\Concerns\UsesBillingConnection;
-use Nvl\Support\Ownership\Contracts\Ownable;
-use Nvl\Support\Ownership\Traits\HasOwnership;
 
 /**
  * Preserves a verified provider receipt without retaining remote payload content.
@@ -16,14 +14,11 @@ use Nvl\Support\Ownership\Traits\HasOwnership;
  * @property string $stripe_event_id
  * @property string $type
  * @property string $processed_at
- * @property string $owner_scope_key
- * @property string|null $owner_reference
  *
  * @internal
  */
-final class BillingWebhookEvent extends Model implements Ownable
+final class BillingWebhookEvent extends Model
 {
-    use HasOwnership;
     use UsesBillingConnection;
 
     protected $primaryKey = 'stripe_event_id';

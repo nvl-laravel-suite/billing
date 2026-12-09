@@ -163,24 +163,15 @@
             "kind": "class",
             "file": "src/Models/BillingAccount.php",
             "methods": [
-                "delete",
-                "fresh",
                 "getConnectionName",
                 "getForeignKey",
                 "getTable",
-                "newQueryForRestoration",
-                "ownershipDefinition",
-                "refresh",
-                "refreshForUpdate",
-                "save",
                 "subscriptions"
             ],
             "properties": [
                 "email",
                 "id",
                 "name",
-                "owner_reference",
-                "owner_scope_key",
                 "pending_checkout_attempt_id",
                 "pending_checkout_expires_at",
                 "pending_checkout_price",
@@ -203,18 +194,11 @@
             "file": "src/Models/BillingSubscription.php",
             "methods": [
                 "billingAccount",
-                "delete",
-                "fresh",
                 "getConnectionName",
                 "getForeignKey",
                 "getTable",
                 "items",
-                "newQueryForRestoration",
-                "owner",
-                "ownershipDefinition",
-                "refresh",
-                "refreshForUpdate",
-                "save"
+                "owner"
             ],
             "properties": [
                 "billing_account_id",
@@ -236,15 +220,8 @@
             "file": "src/Models/BillingSubscriptionItem.php",
             "methods": [
                 "billingSubscription",
-                "delete",
-                "fresh",
                 "getConnectionName",
                 "getTable",
-                "newQueryForRestoration",
-                "ownershipDefinition",
-                "refresh",
-                "refreshForUpdate",
-                "save",
                 "subscription"
             ],
             "properties": [

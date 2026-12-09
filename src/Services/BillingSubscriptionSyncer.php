@@ -22,7 +22,7 @@ final class BillingSubscriptionSyncer
     private const int MAX_QUANTITY = 2147483647;
 
     /** Retain the shared Billing fact publisher. */
-    public function __construct(private readonly BillingEvents $events, private readonly BillingRecordWriter $writer) {}
+    public function __construct(private readonly BillingEvents $events) {}
 
     /**
      * Synchronize one Stripe subscription without calling Stripe in a DB transaction.
@@ -73,7 +73,7 @@ final class BillingSubscriptionSyncer
                 'ends_at' => $this->endsAt($subscription, $itemValues, $record->ends_at === null ? null : CarbonImmutable::instance($record->ends_at)),
             ]);
             $changed = $created || $record->isDirty();
-            $this->writer->subscription($record);
+            $record->save();
 
             $itemIds = [];
             foreach ($itemValues as $item) {
@@ -92,7 +92,7 @@ final class BillingSubscriptionSyncer
                     'quantity' => $item['quantity'],
                 ]);
                 $changed = $changed || ! $existing->exists || $existing->isDirty();
-                $this->writer->item($existing);
+                $existing->save();
             }
 
             $deleted = BillingSubscriptionItem::query()->where('billing_subscription_id', $record->id)

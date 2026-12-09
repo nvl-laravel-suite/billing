@@ -13,7 +13,6 @@ use Nvl\Billing\Enums\BillingResponseCode;
 use Nvl\Billing\Exceptions\BillingException;
 use Nvl\Billing\Models\BillingAccount;
 use Nvl\Billing\Models\BillingSubscription;
-use Nvl\Billing\Ownership\BillingProviderAdmission;
 use Nvl\Support\Config\PackageStorage;
 use Stripe\WebhookSignature;
 
@@ -35,7 +34,6 @@ final class BillingWebhooks
         private readonly BillingSubscriptionSyncer $subscriptions,
         private readonly BillingAccountStateUpdater $accounts,
         private readonly BillingCustomerSyncer $customers,
-        private readonly BillingProviderAdmission $ownership,
         private readonly SubscriptionReader $reader,
     ) {}
 
@@ -83,20 +81,37 @@ final class BillingWebhooks
             throw new DomainException('Billing subscription refresh must start outside a database transaction.');
         }
 
-        $this->ownership->run($eventPayload, function () use ($payload, $connection, $eventPayload, $subscriptionEvent): void {
-            for ($attempt = 1; ; $attempt++) {
-                try {
-                    $this->applyOnce($payload['id'], $payload['type'], $connection, $eventPayload, $subscriptionEvent);
+        if (! in_array($payload['type'], [
+            'customer.subscription.created',
+            'customer.subscription.updated',
+            'customer.subscription.deleted',
+            'customer.updated',
+            'customer.deleted',
+        ], true)) {
+            return;
+        }
+        $customer = str_starts_with($payload['type'], 'customer.subscription.')
+            ? ($payload['data']['object']['customer'] ?? null)
+            : $payload['data']['object']['id'];
+        if (! is_string($customer) || $customer === '') {
+            throw new InvalidArgumentException('Verified billing events require their exact customer identity.');
+        }
+        if (! BillingModelRegistry::accountQuery()->useWritePdo()->where('stripe_id', $customer)->exists()) {
+            return;
+        }
 
-                    return;
-                } catch (BillingException $exception) {
-                    if (! $subscriptionEvent || $attempt === self::REFRESH_ATTEMPTS
-                        || $exception->responseCode() !== BillingResponseCode::ReconciliationRequired->value) {
-                        throw $exception;
-                    }
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                $this->applyOnce($payload['id'], $payload['type'], $connection, $eventPayload, $subscriptionEvent);
+
+                return;
+            } catch (BillingException $exception) {
+                if (! $subscriptionEvent || $attempt === self::REFRESH_ATTEMPTS
+                    || $exception->responseCode() !== BillingResponseCode::ReconciliationRequired->value) {
+                    throw $exception;
                 }
             }
-        });
+        }
     }
 
     /**
@@ -107,19 +122,14 @@ final class BillingWebhooks
      */
     private function applyOnce(string $eventId, string $type, ?string $connection, array $eventPayload, bool $subscriptionEvent): void
     {
-        if ($this->ownership->receipt($eventId, $type) === null) {
+        if (DB::connection($connection)->table(BillingTables::get(BillingTables::WebhookEvents))->useWritePdo()->where('stripe_event_id', $eventId)->exists()) {
             return;
         }
         $refresh = $subscriptionEvent ? $this->refreshSubscription($eventPayload) : null;
         DB::connection($connection)->transaction(function () use ($eventId, $type, $connection, $eventPayload, $subscriptionEvent, $refresh): void {
-            $attributes = $this->ownership->receipt($eventId, $type);
-            if ($attributes === null) {
-                return;
-            }
             $inserted = DB::connection($connection)
                 ->table(BillingTables::get(BillingTables::WebhookEvents))
                 ->insertOrIgnore([
-                    ...$attributes,
                     'stripe_event_id' => $eventId,
                     'type' => $type,
                     'processed_at' => now(),

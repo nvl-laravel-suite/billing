@@ -32,11 +32,10 @@ These references travel with the published skill; no repository checkout is requ
 ## Supply trusted authority
 
 Bind `BillingManagementAccess` to the host's billing-management policy; its default denies.
-Pass the complete native `OwnerReference` and explicit `Authenticatable` actor.
+Pass the explicit owner identifier and `Authenticatable` actor.
 Services reload Eloquent actors before the host permission decision.
 Non-Eloquent actors retain their provider's freshness contract.
-Native Ownership requires configured resources, reviewed adoption and current owner admission.
-An owner reference describes identity; it does not grant permission.
+An owner identifier describes identity; it does not grant permission.
 
 ## Preserve source and provider boundaries
 

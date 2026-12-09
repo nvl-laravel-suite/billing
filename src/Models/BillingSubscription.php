@@ -15,8 +15,6 @@ use Nvl\Billing\Definitions\Tables\BillingTables;
 use Nvl\Billing\Models\Concerns\UsesBillingConnection;
 use Nvl\Billing\Services\BillingModelRegistry;
 use Nvl\Support\Config\PackageStorage;
-use Nvl\Support\Ownership\Contracts\Ownable;
-use Nvl\Support\Ownership\Traits\HasOwnership;
 
 /**
  * Stores Cashier subscription state under Billing's own table name.
@@ -37,12 +35,11 @@ use Nvl\Support\Ownership\Traits\HasOwnership;
  *
  * @nvl-consumer-read id
  */
-class BillingSubscription extends Subscription implements Ownable
+class BillingSubscription extends Subscription
 {
     /** @use HasFactory<BillingSubscriptionFactory> */
     use HasFactory;
 
-    use HasOwnership;
     use HasUuids;
     use UsesBillingConnection;
 

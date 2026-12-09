@@ -11,8 +11,7 @@
                 "enabled",
                 "migrations.enabled",
                 "models.account",
-                "models.subscription",
-                "ownership.scoped"
+                "models.subscription"
             ],
             "advanced": [
                 "access.free.features",

@@ -96,11 +96,10 @@ final readonly class BillingCustomerSyncer
                 }
                 $this->subscriptions->cancel($subscription, $account);
             }
-            $native = $account->getRawOriginal('owner_scope_key') !== null;
             $consumeTrial = $account->trial_consumed_at === null
                 && ($hadTrialSubscription || ($account->pending_checkout_trial_days ?? 0) > 0);
             $attributes = [
-                ...($native ? ['provider_deleted_at' => now()] : ['stripe_id' => null]),
+                'provider_deleted_at' => now(),
                 'pm_type' => null,
                 'pm_last_four' => null,
                 'pending_checkout_attempt_id' => null,

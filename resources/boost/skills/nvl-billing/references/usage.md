@@ -14,9 +14,9 @@ Use [installation](installation.md) for exact provider/publish/migration choices
 | Repair drift | `BillingReconciler::reconcile(owner)` | Refresh stored customer/subscriptions/items |
 | Diagnose configuration | `BillingDoctor::inspect()` / `adoptionChecks()` | Diagnostic arrays |
 
-Bind `BillingManagementAccess::assertCanManage(Authenticatable $actor, OwnerReference $owner): void` to the host policy. Throw on denial. Do not authorize by possession of an owner reference, background identity, current request or an unreviewed provider customer ID. Eloquent actors are reloaded before policy; other identity providers own freshness.
+Bind `BillingManagementAccess::assertCanManage(Authenticatable $actor, string $owner): void` to the host policy. Throw on denial. Do not authorize by possession of an owner identifier, background identity, current request or an unreviewed provider customer ID. Eloquent actors are reloaded before policy; other identity providers own freshness.
 
-Obtain `Nvl\Support\Ownership\ValueObjects\OwnerReference` from trusted host/native ownership resolution. It contains `type`, `storage`, `keyType`, `key`, `version`; a tenant scalar is not interchangeable. With Ownership enabled, register/adopt the billing graph and enter admitted owner scope. Scheduled reconciliation needs explicit owner worklists and system-operation admission.
+Pass a trusted, nonempty canonical owner identifier string resolved by the host application. Scheduled reconciliation needs explicit owner worklists and host authorization.
 
 ## Configuration and input semantics
 
@@ -28,15 +28,14 @@ Configure Laravel Cashier/Stripe credentials and the Stripe webhook secret. Nati
 
 ## Verified native checkout composition
 
-Preconditions: an admitted `$owner` of type `OwnerReference`, authenticated `$actor`, host management binding, enabled Billing, `pro/monthly` price configured, and `app.example.com` allowlisted. Run this from host orchestration outside an ambient Billing transaction:
+Preconditions: a trusted nonempty `$owner` string identifier, authenticated `$actor`, host management binding, enabled Billing, `pro/monthly` price configured, and `app.example.com` allowlisted. Run this from host orchestration outside an ambient Billing transaction:
 
 ```php
 use Illuminate\Contracts\Auth\Authenticatable;
 use Nvl\Billing\Services\BillingCheckout;
 use Nvl\Billing\Services\BillingContacts;
-use Nvl\Support\Ownership\ValueObjects\OwnerReference;
 
-function beginProSubscription(OwnerReference $owner, Authenticatable $actor): array
+function beginProSubscription(string $owner, Authenticatable $actor): array
 {
     app(BillingContacts::class)->update($owner, $actor, 'Example Company', 'billing@example.com');
 
@@ -81,4 +80,4 @@ Choose `models.account` / `models.subscription` before provider boot. They must 
 
 `BillingGateway` handles checkout/portal/customer writes; `SubscriptionReader` supplies complete provider subscription facts. Preserve conditional host bindings. `FakeBillingGateway` isolates provider requests; tests still need actual service persistence and replay assertions. Billing itself requires Cashier and Stripe; it is separately installable rather than an optional runtime stub.
 
-Operational commands are `nvl:billing:doctor --strict --format=json` and `nvl:billing:reconcile --owner=<complete-owner-reference-JSON>`. A host can schedule reconciliation using reviewed owner worklists. Domain, authorization and invalid-input failures belong to host exception mapping. Raw model serialization is a host decision; project only intended account/subscription facts.
+Operational commands are `nvl:billing:doctor --strict --format=json` and `nvl:billing:reconcile --owner=<owner-id>`. A host can schedule reconciliation using reviewed owner worklists. Domain, authorization and invalid-input failures belong to host exception mapping. Raw model serialization is a host decision; project only intended account/subscription facts.

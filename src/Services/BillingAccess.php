@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Nvl\Billing\Services;
 
+use InvalidArgumentException;
 use Nvl\Billing\Catalog\PlanCatalog;
 use Nvl\Billing\Enums\BillingResponseCode;
 use Nvl\Billing\Exceptions\BillingException;
 use Nvl\Billing\Models\BillingSubscriptionItem;
-use Nvl\Support\Ownership\ValueObjects\OwnerReference;
 
 /**
  * Resolves tenant features and limits from Cashier's synchronized state.
@@ -20,19 +20,21 @@ use Nvl\Support\Ownership\ValueObjects\OwnerReference;
 final readonly class BillingAccess
 {
     /** Create the read-only access resolver with the configured Price catalog. */
-    public function __construct(private PlanCatalog $catalog, private BillingOwnerBoundary $ownership) {}
+    public function __construct(private PlanCatalog $catalog) {}
 
     /** Return one owner's effective access.
      * @return BillingAccessState
      */
-    public function forOwner(OwnerReference $owner): array
+    public function forOwner(string $owner): array
     {
         if (config('nvl-billing.enabled') !== true) {
             return $this->snapshot(null, 'disabled');
         }
+        if (trim($owner) === '') {
+            throw new InvalidArgumentException('A nonempty billing owner identifier is required.');
+        }
 
-        $this->ownership->assertOwner($owner);
-        $account = BillingModelRegistry::accountQuery()->where('owner_scope_key', $owner->scopeKey())->first();
+        $account = BillingModelRegistry::accountQuery()->where('tenant_id', $owner)->first();
         if ($account === null || $account->provider_deleted_at !== null) {
             return $this->snapshot(null, 'free');
         }

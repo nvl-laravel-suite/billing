@@ -13,26 +13,21 @@ use Nvl\Billing\Contracts\BillingGateway;
 use Nvl\Billing\Contracts\BillingManagementAccess;
 use Nvl\Billing\Contracts\SubscriptionReader;
 use Nvl\Billing\Models\BillingSubscriptionItem;
-use Nvl\Billing\Ownership\BillingAdoptionAdapter;
-use Nvl\Billing\Ownership\BillingResourceRegistrar;
 use Nvl\Billing\Services\BillingDoctor;
 use Nvl\Billing\Services\BillingModelRegistry;
 use Nvl\Billing\Services\DenyBillingManagementAccess;
 use Nvl\Billing\Services\StripeBillingGateway;
 use Nvl\Billing\Services\StripeSubscriptionReader;
-use Nvl\Ownership\Services\OwnershipAdoptionRegistry;
 use Nvl\Support\Bindings\RequiredBindingDefinition;
 use Nvl\Support\Bindings\RequiredBindings;
 use Nvl\Support\Doctor\DoctorCheck;
 use Nvl\Support\Doctor\PackageDoctorContributor;
 use Nvl\Support\Globals\GlobalNames;
-use Nvl\Support\Ownership\Contracts\OwnershipIntegratedProvider;
-use Nvl\Support\Ownership\Services\OwnershipResourceRegistry;
 use Nvl\Support\Traits\MergesPackageConfiguration;
 use Nvl\Support\Traits\RegistersNamespacedResources;
 
 /** Registers the isolated Cashier models and opt-in Billing resources. */
-final class BillingServiceProvider extends ServiceProvider implements OwnershipIntegratedProvider
+final class BillingServiceProvider extends ServiceProvider
 {
     use MergesPackageConfiguration;
     use RegistersNamespacedResources;
@@ -57,12 +52,6 @@ final class BillingServiceProvider extends ServiceProvider implements OwnershipI
             || (config('nvl-billing.enabled') === true && config('nvl-billing.adoption.keep_cashier_routes') !== true)) {
             Cashier::ignoreRoutes();
         }
-        $this->app->booted(function (): void {
-            (new BillingResourceRegistrar)->register($this->app->make(OwnershipResourceRegistry::class), config('nvl-ownership.enabled') === true && config('nvl-billing.ownership.scoped', true) === true);
-            if ($this->app->bound(OwnershipAdoptionRegistry::class)) {
-                $this->app->make(OwnershipAdoptionRegistry::class)->register('billing', BillingAdoptionAdapter::class);
-            }
-        });
         $this->app->singleton(PlanCatalog::class, static fn (): PlanCatalog => PlanCatalog::fromConfig(config('nvl-billing.prices', [])));
         $this->app->bindIf(BillingManagementAccess::class, DenyBillingManagementAccess::class);
         $this->app->bindIf(BillingGateway::class, StripeBillingGateway::class);

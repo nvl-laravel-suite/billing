@@ -13,8 +13,6 @@ use Nvl\Billing\Definitions\Tables\BillingTables;
 use Nvl\Billing\Models\Concerns\UsesBillingConnection;
 use Nvl\Billing\Services\BillingModelRegistry;
 use Nvl\Support\Config\PackageStorage;
-use Nvl\Support\Ownership\Contracts\Ownable;
-use Nvl\Support\Ownership\Traits\HasOwnership;
 
 /**
  * Stores Stripe Price ownership for a Billing subscription.
@@ -30,12 +28,11 @@ use Nvl\Support\Ownership\Traits\HasOwnership;
  *
  * @nvl-consumer-read id
  */
-final class BillingSubscriptionItem extends SubscriptionItem implements Ownable
+final class BillingSubscriptionItem extends SubscriptionItem
 {
     /** @use HasFactory<BillingSubscriptionItemFactory> */
     use HasFactory;
 
-    use HasOwnership;
     use HasUuids;
     use UsesBillingConnection;
 

@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Nvl\Billing\Services;
 
 use DomainException;
+use InvalidArgumentException;
 use Nvl\Billing\Contracts\SubscriptionReader;
 use Nvl\Billing\Enums\BillingResponseCode;
 use Nvl\Billing\Exceptions\BillingException;
 use Nvl\Billing\Models\BillingAccount;
 use Nvl\Billing\Models\BillingSubscription;
 use Nvl\Billing\Models\BillingSubscriptionItem;
-use Nvl\Support\Ownership\ValueObjects\OwnerReference;
 
 /**
  * Repairs a owner's local Cashier state from Stripe's current objects.
@@ -23,23 +23,44 @@ final readonly class BillingReconciler
     /** Inject the Stripe reader and Cashier synchronization adapter. */
     public function __construct(
         private SubscriptionReader $reader,
-        private BillingOwnerBoundary $ownership,
         private BillingSubscriptionSyncer $syncer,
         private BillingAccountStateUpdater $accounts,
     ) {}
 
     /** Fetch current Stripe state and apply it atomically to one owner. */
-    public function reconcile(OwnerReference $owner): void
+    public function reconcile(string $owner): void
     {
         if (config('nvl-billing.enabled') !== true) {
             throw BillingException::because(BillingResponseCode::FeatureDisabled, 'Billing is disabled.');
         }
+        if (trim($owner) === '') {
+            throw new InvalidArgumentException('A nonempty billing owner identifier is required.');
+        }
         if (BillingModelRegistry::newAccount()->getConnection()->transactionLevel() !== 0) {
             throw new DomainException('Billing reconciliation must start outside a database transaction.');
         }
-        $this->ownership->assertOwner($owner);
-        $account = BillingModelRegistry::accountQuery()->where('owner_scope_key', $owner->scopeKey())->first();
-        if ($account === null || $account->stripe_id === null || $account->provider_deleted_at !== null) {
+        $account = BillingModelRegistry::accountQuery()->where('tenant_id', $owner)->first();
+        if ($account === null) {
+            return;
+        }
+
+        $this->reconcileAccount($account);
+    }
+
+    /**
+     * Fetch current Stripe state and apply it atomically to one persisted billing account.
+     *
+     * @internal
+     */
+    public function reconcileAccount(BillingAccount $account): void
+    {
+        if (config('nvl-billing.enabled') !== true) {
+            throw BillingException::because(BillingResponseCode::FeatureDisabled, 'Billing is disabled.');
+        }
+        if ($account->getConnection()->transactionLevel() !== 0) {
+            throw new DomainException('Billing reconciliation must start outside a database transaction.');
+        }
+        if ($account->stripe_id === null || $account->provider_deleted_at !== null) {
             return;
         }
 

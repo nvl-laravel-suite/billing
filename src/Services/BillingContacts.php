@@ -13,7 +13,7 @@ use Nvl\Billing\Contracts\BillingManagementAccess;
 use Nvl\Billing\Enums\BillingResponseCode;
 use Nvl\Billing\Exceptions\BillingException;
 use Nvl\Billing\Models\BillingAccount;
-use Nvl\Support\Ownership\ValueObjects\OwnerReference;
+use Nvl\Support\Auth\CanonicalActorResolver;
 
 /**
  * Updates the owner-owned contact used for Stripe billing correspondence.
@@ -22,22 +22,25 @@ use Nvl\Support\Ownership\ValueObjects\OwnerReference;
  */
 final readonly class BillingContacts
 {
-    /** Inject tenant, authorization, and Stripe boundaries. */
+    /** Inject actor, authorization, and Stripe boundaries. */
     public function __construct(
-        private BillingOwnerBoundary $ownership,
+        private CanonicalActorResolver $actors,
         private BillingManagementAccess $management,
         private BillingGateway $gateway,
         private ?BillingEvents $events = null,
     ) {}
 
     /** Change the contact only after the host authorizes this owner. */
-    public function update(OwnerReference $owner, Authenticatable $actor, string $name, string $email): BillingAccount
+    public function update(string $owner, Authenticatable $actor, string $name, string $email): BillingAccount
     {
         if (config('nvl-billing.enabled') !== true) {
             throw BillingException::because(BillingResponseCode::FeatureDisabled, 'Billing is disabled.');
         }
+        if (trim($owner) === '') {
+            throw new InvalidArgumentException('A nonempty billing owner identifier is required.');
+        }
 
-        $actor = $this->ownership->resolveActor($owner, $actor);
+        $actor = $this->actors->resolve($actor);
         $this->management->assertCanManage($actor, $owner);
 
         $name = trim($name);
@@ -47,17 +50,17 @@ final readonly class BillingContacts
         }
 
         $connection = BillingModelRegistry::newAccount()->getConnection();
-        $account = BillingModelRegistry::accountQuery()->where('owner_scope_key', $owner->scopeKey())->first();
+        $account = BillingModelRegistry::accountQuery()->where('tenant_id', $owner)->first();
         if ($account === null) {
             try {
-                return $connection->transaction(function () use ($name, $email): BillingAccount {
-                    $created = BillingModelRegistry::accountQuery()->create(['name' => $name, 'email' => $email]);
+                return $connection->transaction(function () use ($owner, $name, $email): BillingAccount {
+                    $created = BillingModelRegistry::accountQuery()->create(['tenant_id' => $owner, 'name' => $name, 'email' => $email]);
                     ($this->events ?? BillingEvents::current())->accountChanged($created, 'created');
 
                     return $created;
                 });
             } catch (UniqueConstraintViolationException) {
-                $account = BillingModelRegistry::accountQuery()->where('owner_scope_key', $owner->scopeKey())->firstOrFail();
+                $account = BillingModelRegistry::accountQuery()->where('tenant_id', $owner)->firstOrFail();
             }
         }
 

@@ -18,7 +18,7 @@ use Nvl\Billing\Contracts\BillingManagementAccess;
 use Nvl\Billing\Enums\BillingResponseCode;
 use Nvl\Billing\Exceptions\BillingException;
 use Nvl\Billing\Models\BillingAccount;
-use Nvl\Support\Ownership\ValueObjects\OwnerReference;
+use Nvl\Support\Auth\CanonicalActorResolver;
 
 /**
  * Starts one owner's hosted subscription Checkout without duplicate sessions.
@@ -29,9 +29,9 @@ use Nvl\Support\Ownership\ValueObjects\OwnerReference;
  */
 final readonly class BillingCheckout
 {
-    /** Inject the tenant, permission, catalog, and Stripe boundaries. */
+    /** Inject the actor, permission, catalog, and Stripe boundaries. */
     public function __construct(
-        private BillingOwnerBoundary $ownership,
+        private CanonicalActorResolver $actors,
         private BillingManagementAccess $management,
         private PlanCatalog $catalog,
         private BillingGateway $gateway,
@@ -48,7 +48,7 @@ final readonly class BillingCheckout
      * @throws InvalidArgumentException When checkout input is invalid
      */
     public function start(
-        OwnerReference $owner,
+        string $owner,
         Authenticatable $actor,
         string $billingEmail,
         string $plan,
@@ -59,11 +59,14 @@ final readonly class BillingCheckout
         if (config('nvl-billing.enabled') !== true) {
             throw BillingException::because(BillingResponseCode::FeatureDisabled, 'Billing is disabled.');
         }
+        if (trim($owner) === '') {
+            throw new InvalidArgumentException('A nonempty billing owner identifier is required.');
+        }
         if ((BillingModelRegistry::newAccount())->getConnection()->transactionLevel() !== 0) {
             throw new DomainException('Billing checkout must start outside a database transaction.');
         }
 
-        $actor = $this->ownership->resolveActor($owner, $actor);
+        $actor = $this->actors->resolve($actor);
         $this->management->assertCanManage($actor, $owner);
         $this->returnUrls->validate($successUrl, $cancelUrl);
 
@@ -131,12 +134,12 @@ final readonly class BillingCheckout
         return $session;
     }
 
-    /** Create the unique tenant account, recovering a competing insert. */
-    private function accountFor(OwnerReference $owner, string $email): BillingAccount
+    /** Create the unique owner account, recovering a competing insert. */
+    private function accountFor(string $owner, string $email): BillingAccount
     {
         try {
-            return BillingModelRegistry::newAccount()->getConnection()->transaction(function () use ($email): BillingAccount {
-                $account = BillingModelRegistry::accountQuery()->firstOrCreate([], ['email' => $email]);
+            return BillingModelRegistry::newAccount()->getConnection()->transaction(function () use ($owner, $email): BillingAccount {
+                $account = BillingModelRegistry::accountQuery()->firstOrCreate(['tenant_id' => $owner], ['email' => $email]);
                 if ($account->wasRecentlyCreated) {
                     ($this->events ?? BillingEvents::current())->accountChanged($account, 'created');
                 }
@@ -144,7 +147,7 @@ final readonly class BillingCheckout
                 return $account;
             });
         } catch (UniqueConstraintViolationException) {
-            return BillingModelRegistry::accountQuery()->where('owner_scope_key', $owner->scopeKey())->firstOrFail();
+            return BillingModelRegistry::accountQuery()->where('tenant_id', $owner)->firstOrFail();
         }
     }
 
@@ -253,7 +256,6 @@ final readonly class BillingCheckout
     {
         return hash('sha256', serialize([
             'version' => 1,
-            'owner' => $account->owner_scope_key,
             'account' => $account->id,
             'tenant' => $account->tenant_id,
             'contact' => ['email' => $account->email, 'name' => $account->name],

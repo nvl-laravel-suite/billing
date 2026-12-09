@@ -45,7 +45,7 @@ public abstract function updateCustomer(Nvl\Billing\Models\BillingAccount $accou
 
 ```text
 interface Nvl\Billing\Contracts\BillingManagementAccess
-public abstract function assertCanManage(Illuminate\Contracts\Auth\Authenticatable $actor, Nvl\Support\Ownership\ValueObjects\OwnerReference $owner): void
+public abstract function assertCanManage(Illuminate\Contracts\Auth\Authenticatable $actor, string $owner): void
 ```
 
 ## Nvl\Billing\Contracts\SubscriptionReader
@@ -182,33 +182,17 @@ public function translationParameters(): array
 ## Nvl\Billing\Models\BillingAccount
 
 ```text
-class Nvl\Billing\Models\BillingAccount extends Illuminate\Database\Eloquent\Model implements Nvl\Support\Ownership\Contracts\Ownable
+class Nvl\Billing\Models\BillingAccount extends Illuminate\Database\Eloquent\Model
 public const string TABLE=\Nvl\Billing\Definitions\Tables\BillingTables::Accounts
-public function delete(): mixed
-@return ($this is Pivot ? (bool | int | null) : (bool | null))
-resolved @return ($this is Illuminate\Database\Eloquent\Relations\Pivot ? (bool | int | null) : (bool | null))
-public function fresh(mixed $with=[]): ?static
-@param (array<array-key, mixed> | string) $with
 public function getConnectionName(): ?string
 public function getForeignKey(): string
 public function getTable(): string
-public function newQueryForRestoration(mixed $ids): Illuminate\Database\Eloquent\Builder
-@param (int | string | array<array-key, (int | string)>) $ids
-@return Builder<static>
-resolved @return Illuminate\Database\Eloquent\Builder<Nvl\Billing\Models\BillingAccount>
-public static function ownershipDefinition(): Nvl\Support\Ownership\ValueObjects\OwnershipDefinition
-public function refresh(): static
-public function refreshForUpdate(): static
-public function save(array $options=[]): bool
-@param array<string, mixed> $options
 public function subscriptions(): Illuminate\Database\Eloquent\Relations\HasMany
 @return HasMany<BillingSubscription, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\HasMany<Nvl\Billing\Models\BillingSubscription, $this>
 @property string $email
 @property string $id
 @property (string | null) $name
-@property (string | null) $owner_reference
-@property string $owner_scope_key
 @property (string | null) $pending_checkout_attempt_id
 @property (CarbonImmutable | null) $pending_checkout_expires_at
 resolved @property (Carbon\CarbonImmutable | null) $pending_checkout_expires_at
@@ -230,34 +214,20 @@ resolved @property (Illuminate\Support\Carbon | null) $trial_consumed_at
 ## Nvl\Billing\Models\BillingSubscription
 
 ```text
-class Nvl\Billing\Models\BillingSubscription extends Laravel\Cashier\Subscription implements Nvl\Support\Ownership\Contracts\Ownable
+class Nvl\Billing\Models\BillingSubscription extends Laravel\Cashier\Subscription
 public const string TABLE=\Nvl\Billing\Definitions\Tables\BillingTables::Subscriptions
 public function billingAccount(): Illuminate\Database\Eloquent\Relations\BelongsTo
 @return BelongsTo<BillingAccount, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Billing\Models\BillingAccount, $this>
-public function delete(): mixed
-@return ($this is Pivot ? (bool | int | null) : (bool | null))
-resolved @return ($this is Illuminate\Database\Eloquent\Relations\Pivot ? (bool | int | null) : (bool | null))
-public function fresh(mixed $with=[]): ?static
-@param (array<array-key, mixed> | string) $with
 public function getConnectionName(): ?string
 public function getForeignKey(): string
 public function getTable(): string
 public function items(): Illuminate\Database\Eloquent\Relations\HasMany
 @return HasMany<BillingSubscriptionItem, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\HasMany<Nvl\Billing\Models\BillingSubscriptionItem, $this>
-public function newQueryForRestoration(mixed $ids): Illuminate\Database\Eloquent\Builder
-@param (int | string | array<array-key, (int | string)>) $ids
-@return Builder<static>
-resolved @return Illuminate\Database\Eloquent\Builder<Nvl\Billing\Models\BillingSubscription>
 public function owner(): Illuminate\Database\Eloquent\Relations\BelongsTo
 @return BelongsTo<BillingAccount, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Billing\Models\BillingAccount, $this>
-public static function ownershipDefinition(): Nvl\Support\Ownership\ValueObjects\OwnershipDefinition
-public function refresh(): static
-public function refreshForUpdate(): static
-public function save(array $options=[]): bool
-@param array<string, mixed> $options
 @property string $billing_account_id
 @property (Carbon | null) $created_at
 resolved @property (Illuminate\Support\Carbon | null) $created_at
@@ -274,27 +244,13 @@ resolved @property (Illuminate\Support\Carbon | null) $ends_at
 ## Nvl\Billing\Models\BillingSubscriptionItem
 
 ```text
-final class Nvl\Billing\Models\BillingSubscriptionItem extends Laravel\Cashier\SubscriptionItem implements Nvl\Support\Ownership\Contracts\Ownable
+final class Nvl\Billing\Models\BillingSubscriptionItem extends Laravel\Cashier\SubscriptionItem
 public const string TABLE=\Nvl\Billing\Definitions\Tables\BillingTables::SubscriptionItems
 public function billingSubscription(): Illuminate\Database\Eloquent\Relations\BelongsTo
 @return BelongsTo<BillingSubscription, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Billing\Models\BillingSubscription, $this>
-public function delete(): mixed
-@return ($this is Pivot ? (bool | int | null) : (bool | null))
-resolved @return ($this is Illuminate\Database\Eloquent\Relations\Pivot ? (bool | int | null) : (bool | null))
-public function fresh(mixed $with=[]): ?static
-@param (array<array-key, mixed> | string) $with
 public function getConnectionName(): ?string
 public function getTable(): string
-public function newQueryForRestoration(mixed $ids): Illuminate\Database\Eloquent\Builder
-@param (int | string | array<array-key, (int | string)>) $ids
-@return Builder<static>
-resolved @return Illuminate\Database\Eloquent\Builder<Nvl\Billing\Models\BillingSubscriptionItem>
-public static function ownershipDefinition(): Nvl\Support\Ownership\ValueObjects\OwnershipDefinition
-public function refresh(): static
-public function refreshForUpdate(): static
-public function save(array $options=[]): bool
-@param array<string, mixed> $options
 public function subscription(): Illuminate\Database\Eloquent\Relations\BelongsTo
 @return BelongsTo<BillingSubscription, $this>
 resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Billing\Models\BillingSubscription, $this>
@@ -310,8 +266,8 @@ resolved @return Illuminate\Database\Eloquent\Relations\BelongsTo<Nvl\Billing\Mo
 
 ```text
 final readonly class Nvl\Billing\Services\BillingAccess
-public function __construct(Nvl\Billing\Catalog\PlanCatalog $catalog, Nvl\Billing\Services\BillingOwnerBoundary $ownership): mixed
-public function forOwner(Nvl\Support\Ownership\ValueObjects\OwnerReference $owner): array
+public function __construct(Nvl\Billing\Catalog\PlanCatalog $catalog): mixed
+public function forOwner(string $owner): array
 @return BillingAccessState
 resolved @return array{plan: (string | null), state: string, features: list<string>, limits: array<string, int>}
 ```
@@ -320,8 +276,8 @@ resolved @return array{plan: (string | null), state: string, features: list<stri
 
 ```text
 final readonly class Nvl\Billing\Services\BillingCheckout
-public function __construct(Nvl\Billing\Services\BillingOwnerBoundary $ownership, Nvl\Billing\Contracts\BillingManagementAccess $management, Nvl\Billing\Catalog\PlanCatalog $catalog, Nvl\Billing\Contracts\BillingGateway $gateway, Nvl\Billing\Services\BillingReturnUrls $returnUrls, ?Nvl\Billing\Services\BillingEvents $events=null): mixed
-public function start(Nvl\Support\Ownership\ValueObjects\OwnerReference $owner, Illuminate\Contracts\Auth\Authenticatable $actor, string $billingEmail, string $plan, string $interval, string $successUrl, string $cancelUrl): array
+public function __construct(Nvl\Support\Auth\CanonicalActorResolver $actors, Nvl\Billing\Contracts\BillingManagementAccess $management, Nvl\Billing\Catalog\PlanCatalog $catalog, Nvl\Billing\Contracts\BillingGateway $gateway, Nvl\Billing\Services\BillingReturnUrls $returnUrls, ?Nvl\Billing\Services\BillingEvents $events=null): mixed
+public function start(string $owner, Illuminate\Contracts\Auth\Authenticatable $actor, string $billingEmail, string $plan, string $interval, string $successUrl, string $cancelUrl): array
 @return CheckoutSession
 resolved @return array{id: string, url: string, expiresAt: Carbon\CarbonImmutable}
 @throws DomainException
@@ -332,8 +288,8 @@ resolved @return array{id: string, url: string, expiresAt: Carbon\CarbonImmutabl
 
 ```text
 final readonly class Nvl\Billing\Services\BillingContacts
-public function __construct(Nvl\Billing\Services\BillingOwnerBoundary $ownership, Nvl\Billing\Contracts\BillingManagementAccess $management, Nvl\Billing\Contracts\BillingGateway $gateway, ?Nvl\Billing\Services\BillingEvents $events=null): mixed
-public function update(Nvl\Support\Ownership\ValueObjects\OwnerReference $owner, Illuminate\Contracts\Auth\Authenticatable $actor, string $name, string $email): Nvl\Billing\Models\BillingAccount
+public function __construct(Nvl\Support\Auth\CanonicalActorResolver $actors, Nvl\Billing\Contracts\BillingManagementAccess $management, Nvl\Billing\Contracts\BillingGateway $gateway, ?Nvl\Billing\Services\BillingEvents $events=null): mixed
+public function update(string $owner, Illuminate\Contracts\Auth\Authenticatable $actor, string $name, string $email): Nvl\Billing\Models\BillingAccount
 ```
 
 ## Nvl\Billing\Services\BillingModelRegistry
@@ -354,23 +310,23 @@ resolved @return class-string<Nvl\Billing\Models\BillingSubscription>
 
 ```text
 final readonly class Nvl\Billing\Services\BillingPortal
-public function __construct(Nvl\Billing\Services\BillingOwnerBoundary $ownership, Nvl\Billing\Contracts\BillingManagementAccess $management, Nvl\Billing\Contracts\BillingGateway $gateway, Nvl\Billing\Services\BillingReturnUrls $returnUrls): mixed
-public function url(Nvl\Support\Ownership\ValueObjects\OwnerReference $owner, Illuminate\Contracts\Auth\Authenticatable $actor, string $returnUrl): string
+public function __construct(Nvl\Support\Auth\CanonicalActorResolver $actors, Nvl\Billing\Contracts\BillingManagementAccess $management, Nvl\Billing\Contracts\BillingGateway $gateway, Nvl\Billing\Services\BillingReturnUrls $returnUrls): mixed
+public function url(string $owner, Illuminate\Contracts\Auth\Authenticatable $actor, string $returnUrl): string
 ```
 
 ## Nvl\Billing\Services\BillingReconciler
 
 ```text
 final readonly class Nvl\Billing\Services\BillingReconciler
-public function __construct(Nvl\Billing\Contracts\SubscriptionReader $reader, Nvl\Billing\Services\BillingOwnerBoundary $ownership, Nvl\Billing\Services\BillingSubscriptionSyncer $syncer, Nvl\Billing\Services\BillingAccountStateUpdater $accounts): mixed
-public function reconcile(Nvl\Support\Ownership\ValueObjects\OwnerReference $owner): void
+public function __construct(Nvl\Billing\Contracts\SubscriptionReader $reader, Nvl\Billing\Services\BillingSubscriptionSyncer $syncer, Nvl\Billing\Services\BillingAccountStateUpdater $accounts): mixed
+public function reconcile(string $owner): void
 ```
 
 ## Nvl\Billing\Services\BillingWebhooks
 
 ```text
 final class Nvl\Billing\Services\BillingWebhooks
-public function __construct(Nvl\Billing\Services\BillingSubscriptionSyncer $subscriptions, Nvl\Billing\Services\BillingAccountStateUpdater $accounts, Nvl\Billing\Services\BillingCustomerSyncer $customers, Nvl\Billing\Ownership\BillingProviderAdmission $ownership, Nvl\Billing\Contracts\SubscriptionReader $reader): mixed
+public function __construct(Nvl\Billing\Services\BillingSubscriptionSyncer $subscriptions, Nvl\Billing\Services\BillingAccountStateUpdater $accounts, Nvl\Billing\Services\BillingCustomerSyncer $customers, Nvl\Billing\Contracts\SubscriptionReader $reader): mixed
 public function process(string $payload, string $signature): void
 ```
 

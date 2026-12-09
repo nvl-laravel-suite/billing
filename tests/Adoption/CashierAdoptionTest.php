@@ -40,7 +40,7 @@ it('preserves Cashier routes and models when Billing is disabled', function (): 
 });
 
 it('adopts Cashier models independently of routes and NVL webhook ingress', function (): void {
-    config(['nvl-billing.enabled' => true, 'nvl-tenancy.enabled' => true, 'cashier.webhook.secret' => 'whsec_test', 'nvl-billing.adoption.cashier_models' => true]);
+    config(['nvl-billing.enabled' => true, 'cashier.webhook.secret' => 'whsec_test', 'nvl-billing.adoption.cashier_models' => true]);
     $provider = new BillingServiceProvider(app());
     $provider->register();
     $provider->boot();

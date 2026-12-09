@@ -16,16 +16,12 @@ use Nvl\Billing\Definitions\Tables\BillingTables;
 use Nvl\Billing\Models\Concerns\UsesBillingConnection;
 use Nvl\Billing\Services\BillingModelRegistry;
 use Nvl\Support\Config\PackageStorage;
-use Nvl\Support\Ownership\Contracts\Ownable;
-use Nvl\Support\Ownership\Traits\HasOwnership;
 
 /**
  * Represents one tenant's Stripe customer without coupling billing to a user.
  *
  * @property string $id
  * @property string|null $tenant_id
- * @property string $owner_scope_key
- * @property string|null $owner_reference
  * @property CarbonImmutable|null $provider_deleted_at
  * @property CarbonImmutable|null $provider_customer_updated_at
  * @property string|null $name
@@ -44,14 +40,13 @@ use Nvl\Support\Ownership\Traits\HasOwnership;
  *
  * @nvl-consumer-host-subclasses
  */
-class BillingAccount extends Model implements Ownable
+class BillingAccount extends Model
 {
     use Billable;
 
     /** @use HasFactory<BillingAccountFactory> */
     use HasFactory;
 
-    use HasOwnership;
     use HasUuids;
     use UsesBillingConnection;
 
