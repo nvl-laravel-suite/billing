@@ -7,6 +7,10 @@ use Nvl\Billing\Models\BillingAccount;
 use Nvl\Billing\Models\BillingSubscription;
 use Nvl\Billing\Models\BillingSubscriptionItem;
 use Nvl\Billing\Services\BillingAccess;
+use Nvl\Billing\Services\BillingCheckout;
+use Nvl\Billing\Services\BillingContacts;
+use Nvl\Billing\Services\BillingPortal;
+use Nvl\Billing\Services\BillingReconciler;
 
 it('rejects malformed feature and limit policies at the native read boundary', function (array $policy): void {
     config()->set('nvl-billing.access.free', $policy);
@@ -54,3 +58,18 @@ it('uses a new active subscription after an older one was canceled', function ()
     BillingSubscriptionItem::factory()->forSubscription($current)->create(['stripe_id' => 'si_current', 'stripe_product' => 'prod_pro', 'stripe_price' => 'price_pro_month']);
     expect(in_array('reports', app(BillingAccess::class)->forOwner($tenantId)['features'], true))->toBeTrue();
 });
+
+it('rejects non-UUID owner identifiers cleanly across owner-facing services', function (string $invalidOwner): void {
+    $actor = billingActor();
+
+    expect(fn () => app(BillingAccess::class)->forOwner($invalidOwner))
+        ->toThrow(InvalidArgumentException::class, 'UUID')
+        ->and(fn () => app(BillingCheckout::class)->start($invalidOwner, $actor, 'billing@example.test', 'pro', 'monthly', 'https://app.test/success', 'https://app.test/cancel'))
+        ->toThrow(InvalidArgumentException::class, 'UUID')
+        ->and(fn () => app(BillingContacts::class)->update($invalidOwner, $actor, 'Acme', 'billing@example.test'))
+        ->toThrow(InvalidArgumentException::class, 'UUID')
+        ->and(fn () => app(BillingPortal::class)->url($invalidOwner, $actor, 'https://app.test/billing'))
+        ->toThrow(InvalidArgumentException::class, 'UUID')
+        ->and(fn () => app(BillingReconciler::class)->reconcile($invalidOwner))
+        ->toThrow(InvalidArgumentException::class, 'UUID');
+})->with(['empty' => '', 'whitespace' => '   ', 'numeric' => '12345', 'malformed' => 'not-a-uuid']);

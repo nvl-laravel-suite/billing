@@ -16,7 +16,7 @@ Use [installation](installation.md) for exact provider/publish/migration choices
 
 Bind `BillingManagementAccess::assertCanManage(Authenticatable $actor, string $owner): void` to the host policy. Throw on denial. Do not authorize by possession of an owner identifier, background identity, current request or an unreviewed provider customer ID. Eloquent actors are reloaded before policy; other identity providers own freshness.
 
-Pass a trusted, nonempty canonical owner identifier string resolved by the host application. Scheduled reconciliation needs explicit owner worklists and host authorization.
+Pass a trusted UUID canonical owner identifier string resolved by the host application. Scheduled reconciliation needs explicit owner worklists and host authorization.
 
 ## Configuration and input semantics
 

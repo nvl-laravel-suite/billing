@@ -16,7 +16,13 @@ final readonly class BillingReturnUrls
     /** Reject unapproved redirects before any local reservation or provider call. */
     public function validate(string ...$urls): void
     {
-        $hosts = config()->array('nvl-billing.checkout.return_hosts');
+        $hosts = array_values(array_filter(
+            array_map(
+                static fn (mixed $host): ?string => is_string($host) && $host !== '' ? strtolower($host) : null,
+                config()->array('nvl-billing.checkout.return_hosts'),
+            ),
+            static fn (?string $host): bool => $host !== null,
+        ));
         foreach ($urls as $url) {
             $parts = parse_url($url);
             if ($parts === false || filter_var($url, FILTER_VALIDATE_URL) === false

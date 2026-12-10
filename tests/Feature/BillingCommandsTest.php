@@ -26,3 +26,24 @@ it('reconciles accounts through the artisan command', function (): void {
     $this->artisan('nvl:billing:reconcile', ['--owner' => $owner])->assertSuccessful();
     $this->artisan('nvl:billing:reconcile')->expectsOutputToContain('"succeeded":1')->assertSuccessful();
 });
+
+it('fails cleanly when reconciling all accounts while billing is disabled and skips provider-deleted accounts', function (): void {
+    $activeOwner = billingOwnerId(7);
+    $deletedOwner = billingOwnerId(8);
+    BillingAccount::query()->forceCreate(['tenant_id' => $activeOwner, 'email' => 'active@example.test', 'stripe_id' => 'cus_active']);
+    BillingAccount::query()->forceCreate(['tenant_id' => $deletedOwner, 'email' => 'deleted@example.test', 'stripe_id' => 'cus_deleted', 'provider_deleted_at' => now()]);
+
+    $reader = Mockery::mock(SubscriptionReader::class);
+    $reader->shouldReceive('forCustomer')->with('cus_active')->once()->andReturn([]);
+    $reader->shouldNotReceive('forCustomer')->with('cus_deleted');
+    app()->instance(SubscriptionReader::class, $reader);
+
+    $this->artisan('nvl:billing:reconcile')
+        ->expectsOutputToContain('{"succeeded":1,"failed":0}')
+        ->assertSuccessful();
+
+    config()->set('nvl-billing.enabled', false);
+    $this->artisan('nvl:billing:reconcile')
+        ->expectsOutputToContain('Billing is disabled.')
+        ->assertFailed();
+});

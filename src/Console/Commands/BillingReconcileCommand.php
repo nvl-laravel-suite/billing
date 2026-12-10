@@ -25,9 +25,14 @@ final class BillingReconcileCommand extends Command
 
             return self::SUCCESS;
         }
+        if (config('nvl-billing.enabled') !== true) {
+            $this->error('Billing is disabled.');
+
+            return self::FAILURE;
+        }
         $succeeded = 0;
         $failed = 0;
-        foreach (BillingModelRegistry::accountQuery()->useWritePdo()->whereNotNull('stripe_id')->orderBy('id')->lazyById(100) as $account) {
+        foreach (BillingModelRegistry::accountQuery()->useWritePdo()->whereNotNull('stripe_id')->whereNull('provider_deleted_at')->orderBy('id')->lazyById(100) as $account) {
             try {
                 $reconciler->reconcileAccount($account);
                 $succeeded++;

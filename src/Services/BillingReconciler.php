@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nvl\Billing\Services;
 
 use DomainException;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Nvl\Billing\Contracts\SubscriptionReader;
 use Nvl\Billing\Enums\BillingResponseCode;
@@ -33,8 +34,8 @@ final readonly class BillingReconciler
         if (config('nvl-billing.enabled') !== true) {
             throw BillingException::because(BillingResponseCode::FeatureDisabled, 'Billing is disabled.');
         }
-        if (trim($owner) === '') {
-            throw new InvalidArgumentException('A nonempty billing owner identifier is required.');
+        if (! Str::isUuid($owner)) {
+            throw new InvalidArgumentException('A valid UUID billing owner identifier is required.');
         }
         if (BillingModelRegistry::newAccount()->getConnection()->transactionLevel() !== 0) {
             throw new DomainException('Billing reconciliation must start outside a database transaction.');

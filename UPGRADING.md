@@ -1,8 +1,17 @@
-# NVL Light migration
+# Upgrading NVL Billing
+
+## 8.0.0
+
+Targets PHP 8.4, Laravel 13, and `nvl/core:^8.0`. Upgrade the selected NVL package closure together to `^8.0`.
+
+- `nvl/ownership` integration and `OwnerReference` parameters have been removed. Owner-facing methods (`BillingAccess::forOwner`, `BillingCheckout::start`, `BillingContacts::update`, `BillingPortal::url`, `BillingReconciler::reconcile`, and `BillingManagementAccess::assertCanManage`) now accept a UUID `string $owner` identifier and validate UUID format before querying storage.
+- Enforce host authorization in `BillingManagementAccess` (and use Core's optional `SoftOwnership` helper where record-level ownership checks apply).
+
+## Historical 7.x notes
 
 Requires PHP 8.4 and Laravel 13. Replace the previous checkout/contact Actions with `BillingCheckout::start` and `BillingContacts::update`. Checkout sessions and access snapshots are documented native arrays. Consumers own transport, response resources and any application DTOs.
 
-The deprecated Tenancy bridge, package webhook controller and route are removed. Use native ownership admission and an application webhook endpoint calling `BillingWebhooks::process($rawPayload, $signature)`. Signature verification and transactional replay handling remain inside the service.
+The deprecated Tenancy bridge, package webhook controller and route are removed. Use an application webhook endpoint calling `BillingWebhooks::process($rawPayload, $signature)`. Signature verification and transactional replay handling remain inside the service.
 
 Keep existing provider identities, pending attempts and historical receipts when adopting populated storage. Billing still requires Cashier and Stripe. Configure host management and system-operation policies explicitly. See the [service reference](README.md).
 
@@ -12,7 +21,7 @@ Enabled Billing can boot without a webhook signing secret so `nvl:billing:doctor
 
 BillingAccount now hides `stripe_id`, `pending_checkout_url`, `pending_checkout_attempt_id`, `pending_checkout_session_id` and `pending_checkout_request_hash` from default array/JSON serialization. Native direct access and Checkout responses remain unchanged. Replace generic account serialization with authorized host resources; do not re-expose the pending capability URL or recovery metadata to preserve an accidental response shape. Retained financial foreign keys, deduplication receipts and fixed entitlement states remain explicit [host policy obligations](README.md#retained-history-and-host-policy).
 
-Install and enable `nvl/ownership` before invoking owner-facing Billing services, then complete reviewed Billing adoption. Disabled installations can boot without the optional runtime; an unscoped Billing mode is not supported. `BillingWebhooks::process()` now enforces this too: with Ownership disabled or `nvl-billing.ownership.scoped = false` it throws `OwnershipViolation` before recording a receipt or changing an account, so keep Stripe pointed at the endpoint only once native ownership is enabled and adopted. The account lifecycle migration relaxes the historical `tenant_id` requirement and adds `provider_deleted_at` before adoption. In production its rollback refuses while accounts exist; retire populated storage through a reviewed forward migration. Billing migrations now inherit the Core connection consistently with the models instead of consulting retired Tenancy configuration.
+The account lifecycle migration relaxes the historical `tenant_id` requirement and adds `provider_deleted_at`. In production its rollback refuses while accounts exist; retire populated storage through a reviewed forward migration. Billing migrations now inherit the Core connection consistently with the models instead of consulting retired Tenancy configuration.
 
 Inject concrete `BillingAccess` and `BillingPortal` services in place of the removed `BillingAccessContract` and `BillingPortalContract`. Keep `BillingGateway`, `SubscriptionReader` and `BillingManagementAccess` for provider and host extension. Configure exact HTTPS return hosts under `nvl-billing.checkout.return_hosts` for Checkout and Portal. Reconciliation now refuses ambient transactions and concurrent local changes instead of applying stale provider facts. The service-name changes require no provider identity conversion. Apply the account lifecycle migration described above before native Billing adoption.
 
@@ -22,4 +31,4 @@ Enabled Billing now suppresses Cashier's routes by default. If the application r
 
 `migrate:rollback`, `migrate:refresh` and Laravel's `DatabaseMigrations` trait now work with Billing migrations loaded. The account lifecycle and Checkout identity migrations drop their columns on rollback; in production they still refuse while the accounts table holds rows, so retire populated storage through a reviewed forward migration.
 
-Apply `2026_12_07_090000_nvl_billing_allow_deleted_customer_replacement.php` on the canonical Billing connection when upgrading an already-adopted database. It replaces the retired unconditional `stripe_id` freeze trigger with one that keeps active customer identities immutable while permitting atomic replacement after `customer.deleted`; on unadopted databases it is a no-op, and `nvl:billing:doctor --strict` fails on `ownership_adoption` until the adopted trigger is upgraded. Tests that call `BillingCheckout::start()` on an existing live `stripe_id` account now invoke `SubscriptionReader::forCustomer()` before reserving a new attempt (and `BillingGateway::updateCustomer()` when the email changed), so bind `FakeSubscriptionReader` alongside `FakeBillingGateway` for returning-customer Checkout tests.
+Tests that call `BillingCheckout::start()` on an existing live `stripe_id` account now invoke `SubscriptionReader::forCustomer()` before reserving a new attempt (and `BillingGateway::updateCustomer()` when the email changed), so bind `FakeSubscriptionReader` alongside `FakeBillingGateway` for returning-customer Checkout tests.

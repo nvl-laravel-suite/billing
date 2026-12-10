@@ -29,6 +29,9 @@ use Nvl\Support\Auth\CanonicalActorResolver;
  */
 final readonly class BillingCheckout
 {
+    /** Maximum reservation iterations allowed to reconcile and synchronize concurrent account changes. */
+    private const int MAX_RETRIES = 5;
+
     /** Inject the actor, permission, catalog, and Stripe boundaries. */
     public function __construct(
         private CanonicalActorResolver $actors,
@@ -59,8 +62,8 @@ final readonly class BillingCheckout
         if (config('nvl-billing.enabled') !== true) {
             throw BillingException::because(BillingResponseCode::FeatureDisabled, 'Billing is disabled.');
         }
-        if (trim($owner) === '') {
-            throw new InvalidArgumentException('A nonempty billing owner identifier is required.');
+        if (! Str::isUuid($owner)) {
+            throw new InvalidArgumentException('A valid UUID billing owner identifier is required.');
         }
         if ((BillingModelRegistry::newAccount())->getConnection()->transactionLevel() !== 0) {
             throw new DomainException('Billing checkout must start outside a database transaction.');
@@ -81,7 +84,8 @@ final readonly class BillingCheckout
         $reconciledCustomer = null;
         $synchronizedContact = null;
 
-        while (true) {
+        $attempt = null;
+        for ($iteration = 0; $iteration < self::MAX_RETRIES; $iteration++) {
             $step = DB::connection($account->getConnectionName())->transaction(
                 fn (): array => $this->reserveAttempt($account, $price, $request, $reconciledCustomer, $synchronizedContact),
             );
@@ -102,6 +106,10 @@ final readonly class BillingCheckout
 
             $attempt = $step;
             break;
+        }
+
+        if ($attempt === null) {
+            throw BillingException::because(BillingResponseCode::ReconciliationRequired, 'Billing account changed concurrently during checkout preparation; retry with current state.');
         }
 
         if ($attempt['session'] !== null) {

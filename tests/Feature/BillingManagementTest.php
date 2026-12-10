@@ -621,3 +621,75 @@ it('refuses a billing portal URL for a provider-deleted Stripe customer', functi
         });
     expect($gateway->calls('portal'))->toBe([]);
 });
+
+it('matches configured return hosts case-insensitively for checkout and portal', function (): void {
+    config()->set('nvl-billing.prices', ['pro' => ['monthly' => 'price_pro_month']]);
+    config()->set('nvl-billing.checkout.return_hosts', ['App.Test']);
+    app()->instance(BillingManagementAccess::class, new class implements BillingManagementAccess
+    {
+        public function assertCanManage(Authenticatable $actor, string $owner): void {}
+    });
+
+    $owner = billingOwnerId(7);
+    $actor = billingActor();
+    BillingAccount::query()->forceCreate(['tenant_id' => $owner, 'email' => 'billing@example.test', 'stripe_id' => 'cus_mixed_host']);
+    FakeSubscriptionReader::fake(app())->willReturn('forCustomer', []);
+    FakeBillingGateway::fake(app())
+        ->willReturn('checkout', ['id' => 'cs_mixed_host', 'url' => 'https://checkout.stripe.test/mixed', 'expiresAt' => CarbonImmutable::now()->addHours(2)])
+        ->willReturn('portal', 'https://billing.stripe.test/portal-mixed');
+
+    $session = app(BillingCheckout::class)->start($owner, $actor, 'billing@example.test', 'pro', 'monthly', 'https://app.test/success', 'https://APP.TEST/cancel');
+    $portalUrl = app(BillingPortal::class)->url($owner, $actor, 'https://app.test/billing');
+
+    expect($session['id'])->toBe('cs_mixed_host')
+        ->and($portalUrl)->toBe('https://billing.stripe.test/portal-mixed');
+});
+
+it('caps concurrent checkout preparation retries instead of looping indefinitely', function (): void {
+    config()->set('nvl-billing.prices', ['pro' => ['monthly' => 'price_pro_month']]);
+    app()->instance(BillingManagementAccess::class, new class implements BillingManagementAccess
+    {
+        public function assertCanManage(Authenticatable $actor, string $owner): void {}
+    });
+
+    $owner = billingOwnerId(7);
+    $account = BillingAccount::query()->forceCreate(['tenant_id' => $owner, 'name' => 'Initial', 'email' => 'old@example.test', 'stripe_id' => 'cus_loop_checkout']);
+    FakeSubscriptionReader::fake(app())->willReturn('forCustomer', []);
+
+    $gateway = new class($account) implements BillingGateway
+    {
+        public int $updates = 0;
+
+        public function __construct(private BillingAccount $account) {}
+
+        public function checkout(BillingAccount $account, string $price, int $trialDays, string $successUrl, string $cancelUrl, CarbonImmutable $expiresAt, string $attemptId): array
+        {
+            throw new LogicException('Checkout should not be called.');
+        }
+
+        public function portal(BillingAccount $account, string $returnUrl): string
+        {
+            throw new LogicException('Portal should not be called.');
+        }
+
+        public function updateCustomer(BillingAccount $account, string $name, string $email): void
+        {
+            $this->updates++;
+            BillingAccount::query()->whereKey($this->account->id)->update(['name' => 'Concurrent '.$this->updates]);
+        }
+    };
+    app()->instance(BillingGateway::class, $gateway);
+
+    expect(fn (): array => app(BillingCheckout::class)->start(
+        $owner,
+        billingActor(),
+        'new@example.test',
+        'pro',
+        'monthly',
+        'https://app.test/success',
+        'https://app.test/cancel',
+    ))->toThrow(function (BillingException $exception): void {
+        expect($exception->responseCode())->toBe('reconciliation_required');
+    });
+    expect($gateway->updates)->toBe(4);
+});

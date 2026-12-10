@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nvl\Billing\Services;
 
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Nvl\Billing\Catalog\PlanCatalog;
 use Nvl\Billing\Enums\BillingResponseCode;
@@ -30,8 +31,8 @@ final readonly class BillingAccess
         if (config('nvl-billing.enabled') !== true) {
             return $this->snapshot(null, 'disabled');
         }
-        if (trim($owner) === '') {
-            throw new InvalidArgumentException('A nonempty billing owner identifier is required.');
+        if (! Str::isUuid($owner)) {
+            throw new InvalidArgumentException('A valid UUID billing owner identifier is required.');
         }
 
         $account = BillingModelRegistry::accountQuery()->where('tenant_id', $owner)->first();

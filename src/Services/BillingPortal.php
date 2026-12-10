@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nvl\Billing\Services;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Nvl\Billing\Contracts\BillingGateway;
 use Nvl\Billing\Contracts\BillingManagementAccess;
@@ -33,8 +34,8 @@ final readonly class BillingPortal
         if (config('nvl-billing.enabled') !== true) {
             throw BillingException::because(BillingResponseCode::FeatureDisabled, 'Billing is disabled.');
         }
-        if (trim($owner) === '') {
-            throw new InvalidArgumentException('A nonempty billing owner identifier is required.');
+        if (! Str::isUuid($owner)) {
+            throw new InvalidArgumentException('A valid UUID billing owner identifier is required.');
         }
 
         $actor = $this->actors->resolve($actor);

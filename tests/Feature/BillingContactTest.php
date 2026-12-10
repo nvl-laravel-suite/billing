@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Nvl\Billing\Contracts\BillingGateway;
 use Nvl\Billing\Contracts\BillingManagementAccess;
+use Nvl\Billing\Exceptions\BillingException;
 use Nvl\Billing\Models\BillingAccount;
 use Nvl\Billing\Services\BillingContacts;
 use Nvl\Billing\Testing\FakeBillingGateway;
@@ -180,4 +181,44 @@ it('updates a provider-deleted billing account contact locally without calling S
         ->and($account->fresh()->email)->toBe('new@example.test')
         ->and($account->fresh()->provider_deleted_at)->not->toBeNull()
         ->and($gateway->calls('updateCustomer'))->toBe([]);
+});
+
+it('caps concurrent contact synchronization retries instead of looping indefinitely', function (): void {
+    $owner = billingOwnerId(7);
+    $actor = billingActor();
+    $account = BillingAccount::query()->forceCreate(['tenant_id' => $owner, 'name' => 'Original', 'email' => 'old@example.test', 'stripe_id' => 'cus_loop_contact']);
+    app()->instance(BillingManagementAccess::class, new class implements BillingManagementAccess
+    {
+        public function assertCanManage(Authenticatable $actor, string $owner): void {}
+    });
+
+    $gateway = new class($account) implements BillingGateway
+    {
+        public int $calls = 0;
+
+        public function __construct(private BillingAccount $account) {}
+
+        public function checkout(BillingAccount $account, string $price, int $trialDays, string $successUrl, string $cancelUrl, CarbonImmutable $expiresAt, string $attemptId): array
+        {
+            throw new LogicException('Checkout should not be called.');
+        }
+
+        public function portal(BillingAccount $account, string $returnUrl): string
+        {
+            throw new LogicException('Portal should not be called.');
+        }
+
+        public function updateCustomer(BillingAccount $account, string $name, string $email): void
+        {
+            $this->calls++;
+            BillingAccount::query()->whereKey($this->account->id)->update(['name' => 'Concurrent '.$this->calls]);
+        }
+    };
+    app()->instance(BillingGateway::class, $gateway);
+
+    expect(fn (): BillingAccount => app(BillingContacts::class)->update($owner, $actor, 'Target', 'target@example.test'))
+        ->toThrow(function (BillingException $exception): void {
+            expect($exception->responseCode())->toBe('reconciliation_required');
+        });
+    expect($gateway->calls)->toBe(3);
 });

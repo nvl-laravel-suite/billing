@@ -7,6 +7,7 @@ namespace Nvl\Billing\Services;
 use DomainException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Nvl\Billing\Contracts\BillingGateway;
 use Nvl\Billing\Contracts\BillingManagementAccess;
@@ -22,6 +23,9 @@ use Nvl\Support\Auth\CanonicalActorResolver;
  */
 final readonly class BillingContacts
 {
+    /** Maximum provider synchronization attempts allowed under concurrent contact updates. */
+    private const int MAX_RETRIES = 3;
+
     /** Inject actor, authorization, and Stripe boundaries. */
     public function __construct(
         private CanonicalActorResolver $actors,
@@ -36,8 +40,8 @@ final readonly class BillingContacts
         if (config('nvl-billing.enabled') !== true) {
             throw BillingException::because(BillingResponseCode::FeatureDisabled, 'Billing is disabled.');
         }
-        if (trim($owner) === '') {
-            throw new InvalidArgumentException('A nonempty billing owner identifier is required.');
+        if (! Str::isUuid($owner)) {
+            throw new InvalidArgumentException('A valid UUID billing owner identifier is required.');
         }
 
         $actor = $this->actors->resolve($actor);
@@ -65,7 +69,7 @@ final readonly class BillingContacts
         }
 
         $synchronized = null;
-        while (true) {
+        for ($attempt = 0; $attempt < self::MAX_RETRIES; $attempt++) {
             if ($account->stripe_id !== null && $account->provider_deleted_at === null && $this->contact($account) !== $synchronized) {
                 if ($account->getConnection()->transactionLevel() !== 0) {
                     throw new DomainException('Remote billing contact updates must start outside a database transaction.');
@@ -94,6 +98,8 @@ final readonly class BillingContacts
                 return $account;
             }
         }
+
+        throw BillingException::because(BillingResponseCode::ReconciliationRequired, 'Billing contact changed concurrently during provider synchronization; retry with current state.');
     }
 
     /**

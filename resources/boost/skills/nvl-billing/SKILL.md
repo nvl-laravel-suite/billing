@@ -55,7 +55,7 @@ Concurrent observation changes require a fresh reconciliation attempt.
 ## Configure a complete storage graph
 
 Set `models.account` and `models.subscription` before boot to concrete package subclasses.
-Retain native UUIDs, casts, query/persistence hooks, foreign keys and financial ownership declarations.
+Retain native UUIDs, casts, query/persistence hooks and foreign keys.
 Subscription items and receipts remain fixed package records.
 Configure package `connection` and `tables` to move the whole graph together.
 Subclass-only table, connection or foreign-key changes are rejected.

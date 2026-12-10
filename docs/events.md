@@ -20,7 +20,7 @@ Use Nvl\Support\Events\DomainEventDispatcher::dispatch($event, $writerConnection
 
 ## Payload security and no-op behavior
 
-Account/subscription/tenant and Stripe session identifiers only. No contact name/email, checkout URL, payment method details or raw provider payload. tenantId is a nullable historical tenant identifier and may be null for native ownership. It is not listener authorization or an owner selector. Preserve the captured producer/owner context and re-authorize any subsequent storage read.
+Account/subscription/tenant and Stripe session identifiers only. No contact name/email, checkout URL, payment method details or raw provider payload. tenantId is a nullable owner identifier. It is not listener authorization or an owner selector. Preserve the captured producer/owner context and re-authorize any subsequent storage read.
 
 Disabled Billing emits nothing. Unchanged contact/customer/subscription/item replays emit nothing. A checkout event requires the first persisted matching pending-attempt session. Webhook and reconciliation share writers; repeated cancellation preserves ends_at and emits no duplicate transition.
 
@@ -28,7 +28,7 @@ Account operation values are created, contact_updated, customer_updated, custome
 
 BillingEvents receives calls from BillingCheckout, BillingContacts, BillingCustomerSyncer, BillingAccountStateUpdater and BillingSubscriptionSyncer. BillingReconciler and signed BillingWebhooks reach these same reusable writers.
 
-Actor/owner identifiers do not grant access. Listeners must preserve the captured ownership and apply their own authorization when reading storage. Readonly payload fields and native value objects are schema facts; public constructors with mixed arrays do not create a new recursive sanitization boundary. Package producer shapes are documented below; hosts must not attach models, mutable service objects or private arbitrary data.
+Actor/owner identifiers do not grant access. Listeners must apply their own host authorization when reading storage. Readonly payload fields and native value objects are schema facts; public constructors with mixed arrays do not create a new recursive sanitization boundary. Package producer shapes are documented below; hosts must not attach models, mutable service objects or private arbitrary data.
 
 ## Canonical events
 
